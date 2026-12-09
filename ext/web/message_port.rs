@@ -10,7 +10,6 @@ use deno_core::CancelHandle;
 use deno_core::DetachedBuffer;
 use deno_core::JsBuffer;
 use deno_core::OpState;
-use deno_core::RcRef;
 use deno_core::Resource;
 use deno_core::ResourceId;
 use deno_core::TransferredResource;
@@ -161,7 +160,7 @@ pub fn create_entangled_message_port() -> (MessagePort, MessagePort) {
 
 pub struct MessagePortResource {
   port: MessagePort,
-  cancel: CancelHandle,
+  cancel: Rc<CancelHandle>,
 }
 
 impl Resource for MessagePortResource {
@@ -187,7 +186,7 @@ impl TransferredResource for MessagePort {
   fn receive(self: Box<Self>) -> Rc<dyn Resource> {
     Rc::new(MessagePortResource {
       port: *self,
-      cancel: CancelHandle::new(),
+      cancel: Rc::new(CancelHandle::new()),
     })
   }
 }
@@ -200,12 +199,12 @@ pub fn op_message_port_create_entangled(
 
   let port1_id = state.resource_table.add(MessagePortResource {
     port: port1,
-    cancel: CancelHandle::new(),
+    cancel: Rc::new(CancelHandle::new()),
   });
 
   let port2_id = state.resource_table.add(MessagePortResource {
     port: port2,
-    cancel: CancelHandle::new(),
+    cancel: Rc::new(CancelHandle::new()),
   });
 
   (port1_id, port2_id)
@@ -376,8 +375,28 @@ pub async fn op_message_port_recv_message(
       Err(_) => return Ok(None),
     }
   };
-  let cancel = RcRef::map(resource.clone(), |r| &r.cancel);
+  let cancel = resource.cancel.clone();
   resource.port.recv(state).or_cancel(cancel).await?
+}
+
+// Wait for closure without reading messages or retaining the resource itself.
+#[op2]
+pub async fn op_message_port_wait_for_close(
+  state: Rc<RefCell<OpState>>,
+  #[smi] rid: ResourceId,
+) {
+  let (tx, cancel) = {
+    let state = state.borrow();
+    let Ok(resource) = state.resource_table.get::<MessagePortResource>(rid)
+    else {
+      return;
+    };
+    let tx = resource.port.tx.borrow().clone();
+    (tx, resource.cancel.clone())
+  };
+  if let Some(tx) = tx {
+    let _ = tx.closed().or_cancel(cancel).await;
+  }
 }
 
 #[op2]

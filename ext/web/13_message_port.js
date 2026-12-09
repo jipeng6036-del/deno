@@ -14,6 +14,7 @@ const {
   op_message_port_post_message_raw,
   op_message_port_recv_message,
   op_message_port_recv_message_sync,
+  op_message_port_wait_for_close,
 } = core.ops;
 const {
   Array,
@@ -197,6 +198,7 @@ function nodeWorkerThreadMaybeInvokeCloseCb(port) {
 
 const _isRefed = Symbol("isRefed");
 const _dataPromise = Symbol("dataPromise");
+const _closePromise = Symbol("closePromise");
 
 /**
  * Deserialize and dispatch a message on a target EventTarget.
@@ -265,6 +267,8 @@ class MessagePort extends _MessagePortBase {
   [_refed] = false;
   /** @type {Promise<any> | undefined} */
   [_dataPromise] = undefined;
+  /** @type {Promise<void> | undefined} */
+  [_closePromise] = undefined;
   [_messageEventListenerCount] = 0;
 
   constructor() {
@@ -437,7 +441,7 @@ class MessagePort extends _MessagePortBase {
     })();
   }
 
-  [refMessagePort](ref) {
+  [refMessagePort](ref, options) {
     if (ref) {
       if (!this[_refed]) {
         refedMessagePortsCount++;
@@ -446,7 +450,19 @@ class MessagePort extends _MessagePortBase {
         ) {
           core.refOpPromise(this[_dataPromise]);
         }
+        if (this[_closePromise]) {
+          core.refOpPromise(this[_closePromise]);
+        }
         this[_refed] = true;
+      }
+      if (
+        options?.keepAliveWithoutListener && !this[_dataPromise] &&
+        !this[_closePromise]
+      ) {
+        const portId = getMessagePortId(this);
+        if (portId !== null) {
+          this[_closePromise] = op_message_port_wait_for_close(portId);
+        }
       }
     } else if (!ref) {
       if (this[_refed]) {
@@ -456,6 +472,9 @@ class MessagePort extends _MessagePortBase {
         ) {
           core.unrefOpPromise(this[_dataPromise]);
         }
+        if (this[_closePromise]) {
+          core.unrefOpPromise(this[_closePromise]);
+        }
         this[_refed] = false;
       }
     }
@@ -464,7 +483,7 @@ class MessagePort extends _MessagePortBase {
   // https://nodejs.org/api/worker_threads.html#portref
   ref() {
     webidl.assertBranded(this, MessagePortPrototype);
-    this[refMessagePort](true);
+    this[refMessagePort](true, { keepAliveWithoutListener: true });
   }
 
   // https://nodejs.org/api/worker_threads.html#portunref

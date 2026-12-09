@@ -29,6 +29,26 @@
       "output": "message_port_dedupe.out",
       "exitCode": 0
     },
+    "message_port_ref_before_listener": {
+      "args": "run message_port_ref_before_listener.mjs",
+      "output": "message_port_ref_before_listener.out",
+      "exitCode": 0
+    },
+    "global_message_port_ref_before_listener": {
+      "args": "run message_port_ref_before_listener.mjs global",
+      "output": "message_port_ref_before_listener.out",
+      "exitCode": 0
+    },
+    "message_port_ref_peer_closes": {
+      "args": "run --allow-read=. message_port_ref_peer_closes.mjs",
+      "output": "message_port_ref_peer_closes.out",
+      "exitCode": 0
+    },
+    "global_message_port_ref_peer_closes": {
+      "args": "run --allow-read=. message_port_ref_peer_closes.mjs global",
+      "output": "message_port_ref_peer_closes.out",
+      "exitCode": 0
+    },
     "message_port_unref": {
       "args": "run --allow-env --allow-read message_port_unref.mjs",
       "output": "message_port_unref.out",
